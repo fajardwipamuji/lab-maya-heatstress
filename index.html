@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lab Maya: Manajemen Heat Stress Unggas</title>
+    <!-- Tailwind CSS untuk Styling Cepat dan Responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js untuk Grafik Real-time -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#1e3a8a',
+                        secondary: '#3b82f6',
+                        success: '#10b981',
+                        warning: '#f59e0b',
+                        danger: '#ef4444',
+                        dark: '#1f2937',
+                        light: '#f3f4f6'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+
+        /* Animasi Kipas */
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .fan-spin-off {
+            animation: none;
+        }
+        .fan-spin-low {
+            animation: spin-slow 2s linear infinite;
+        }
+        .fan-spin-medium {
+            animation: spin-slow 1s linear infinite;
+        }
+        .fan-spin-high {
+            animation: spin-slow 0.3s linear infinite;
+        }
+
+        /* Efek Cooling Pad */
+        .cooling-pad-active {
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.6);
+            border-color: #3b82f6;
+            background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+        }
+
+        /* Status Glow Effects */
+        .status-glow-normal { box-shadow: 0 0 10px rgba(16, 185, 129, 0.5); }
+        .status-glow-alert { box-shadow: 0 0 10px rgba(245, 158, 11, 0.5); }
+        .status-glow-danger { box-shadow: 0 0 15px rgba(239, 68, 68, 0.7); animation: pulse-red 2s infinite; }
+        
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Animasi Ayam Panting */
+        @keyframes panting {
+            0%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(0.95); }
+        }
+        .chicken-panting {
+            animation: panting 0.3s ease-in-out infinite;
+        }
+        .chicken-prostrate {
+            transform: rotate(-90deg) translate(-20px, 0);
+            opacity: 0.5;
+            transition: all 0.5s ease;
+        }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+        
+        /* Tooltip */
+        .tooltip {
+            position: relative;
+            display: inline-block;
+        }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 250px;
+            background-color: #1f2937;
+            color: #fff;
+            text-align: left;
+            border-radius: 6px;
+            padding: 8px 12px;
+            position: absolute;
+            z-index: 10;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -125px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="text-slate-800 h-screen flex flex-col">
+
+    <header class="bg-primary text-white shadow-md z-20">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-flask-vial text-2xl text-secondary bg-white p-2 rounded-lg"></i>
+                <div>
+                    <h1 class="text-xl font-bold leading-tight">Virtual Lab Vokasi</h1>
+                    <p class="text-xs text-blue-200">Manajemen Lingkungan & Heat Stress Unggas</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 text-sm font-medium">
+                <div class="bg-blue-800 px-3 py-1.5 rounded-full flex items-center gap-2">
+                    <i class="fa-regular fa-clock"></i>
+                    <span id="sim-time">Hari 1 - 08:00</span>
+                </div>
+                <button onclick="resetSimulation()" class="bg-red-500 hover:bg-red-600 transition px-4 py-1.5 rounded shadow-sm flex items-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i> Reset
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 h-full overflow-hidden">
+        
+        <!-- KOLOM KIRI: Kontrol Lingkungan & Intervensi -->
+        <section class="lg:col-span-3 flex flex-col gap-4 overflow-y-auto pr-2 pb-10">
+            
+            <!-- Pengaturan Tipe Ayam -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 flex justify-between">
+                    <span>Subjek Uji</span>
+                    <i class="fa-solid fa-info-circle text-gray-400 tooltip cursor-help">
+                        <span class="tooltiptext">Pilih jenis ayam. Broiler lebih rentan suhu tinggi karena massa otot besar. Layer rentan pada produksi telur jika kelembapan tinggi.</span>
+                    </i>
+                </h2>
+                <div class="flex rounded-lg overflow-hidden border border-gray-200">
+                    <button id="btn-broiler" onclick="setBirdType('broiler')" class="flex-1 py-2 text-sm font-semibold bg-secondary text-white transition">Broiler</button>
+                    <button id="btn-layer" onclick="setBirdType('layer')" class="flex-1 py-2 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition">Layer (Petelur)</button>
+                </div>
+            </div>
+
+            <!-- Kontrol Cuaca Eksternal -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">Cuaca Lingkungan</h2>
+                
+                <div class="mb-5">
+                    <div class="flex justify-between items-end mb-1">
+                        <label class="text-sm font-medium text-gray-700">Suhu Luar (<span id="val-temp-out">30</span>°C)</label>
+                        <i class="fa-solid fa-temperature-half text-red-500"></i>
+                    </div>
+                    <input type="range" id="input-temp" min="20" max="42" step="0.5" value="30" oninput="updateEnvironment()">
+                    <div class="flex justify-between text-xs text-gray-400 mt-1">
+                        <span>20°C (Dingin)</span>
+                        <span>42°C (Ekstrem)</span>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-end mb-1">
+                        <label class="text-sm font-medium text-gray-700">Kelembapan / RH (<span id="val-rh-out">75</span>%)</label>
+                        <i class="fa-solid fa-droplet text-blue-500"></i>
+                    </div>
+                    <input type="range" id="input-rh" min="40" max="95" step="1" value="75" oninput="updateEnvironment()">
+                    <div class="flex justify-between text-xs text-gray-400 mt-1">
+                        <span>40% (Kering)</span>
+                        <span>95% (Sangat Lembab)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Intervensi / Sistem Kandang -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">Sistem Kandang (Intervensi)</h2>
+                
+                <!-- Kipas -->
+                <div class="mb-4">
+                    <label class="text-sm font-medium text-gray-700 block mb-2">Exhaust Fan (Kecepatan Angin)</label>
+                    <select id="input-fan" class="w-full text-sm border-gray-300 rounded-md shadow-sm focus:border-secondary focus:ring focus:ring-secondary focus:ring-opacity-50 p-2 border" onchange="updateEnvironment()">
+                        <option value="0">Mati (0 m/s)</option>
+                        <option value="1">Rendah (1 m/s)</option>
+                        <option value="2">Sedang (2 m/s)</option>
+                        <option value="3">Tinggi (3 m/s)</option>
+                    </select>
+                </div>
+
+                <!-- Cooling Pad -->
+                <div class="mb-4">
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-medium text-gray-700 tooltip cursor-help">
+                            Evaporative Cooling Pad
+                            <span class="tooltiptext">Menurunkan suhu udara yang masuk dengan menguapkan air, namun akan MENINGKATKAN kelembapan (RH) di dalam kandang.</span>
+                        </label>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="input-pad" class="sr-only peer" onchange="updateEnvironment()">
+                            <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary"></div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Suplemen -->
+                <div>
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-medium text-gray-700 tooltip cursor-help">
+                            Air Dingin + Elektrolit
+                            <span class="tooltiptext">Membantu mengurangi dampak alkalosis respiratori akibat panting berlebihan dan menjaga suhu inti tubuh.</span>
+                        </label>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="input-water" class="sr-only peer" onchange="updateEnvironment()">
+                            <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-secondary"></div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-auto pt-4 border-t border-gray-200 text-center">
+                <button id="btn-toggle-sim" onclick="toggleSimulation()" class="w-full bg-primary hover:bg-blue-900 text-white font-bold py-3 px-4 rounded-lg shadow transition flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-play" id="icon-play-pause"></i>
+                    <span id="text-play-pause">Mulai Simulasi Laju Waktu</span>
+                </button>
+            </div>
+        </section>
+
+        <section class="lg:col-span-6 flex flex-col gap-4">
+            
+            <!-- Indikator THI Utama -->
+            <div class="grid grid-cols-2 gap-4">
+                <div id="card-thi" class="bg-white p-5 rounded-xl shadow-sm border-l-4 border-success status-glow-normal flex flex-col justify-center items-center relative overflow-hidden transition-all duration-300">
+                    <span class="text-sm font-semibold text-gray-500 uppercase z-10">Heat Stress Index (THI)</span>
+                    <span id="display-thi" class="text-5xl font-black text-slate-800 my-1 z-10">150</span>
+                    <span id="display-status-text" class="text-sm font-bold text-success z-10">ZONA NYAMAN</span>
+                    <div id="bg-thi-indicator" class="absolute bottom-0 left-0 h-1 bg-success w-full transition-all duration-500"></div>
+                </div>
+                
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-xs text-gray-500 font-bold uppercase">Suhu Efektif Kandang</span>
+                        <i class="fa-solid fa-temperature-arrow-down text-blue-500"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-700 mb-2">
+                        <span id="display-eff-temp">30.0</span> <span class="text-sm font-normal text-gray-400">°C</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-xs text-gray-500 font-bold uppercase">RH Kandang</span>
+                        <i class="fa-solid fa-droplet text-blue-400"></i>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-700">
+                        <span id="display-eff-rh">75</span> <span class="text-sm font-normal text-gray-400">%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Area Simulasi Visual Kandang -->
+            <div class="bg-white flex-1 rounded-xl shadow-sm border border-gray-100 relative overflow-hidden flex flex-col">
+                <div class="p-3 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-gray-600"><i class="fa-solid fa-video text-gray-400 mr-2"></i> Kamera Pemantau Kandang (CCTV)</h2>
+                    <span class="text-xs px-2 py-1 bg-red-100 text-red-600 rounded animate-pulse font-semibold">LIVE</span>
+                </div>
+                
+                <!-- Canvas Kandang -->
+                <div class="flex-1 relative bg-amber-50" id="barn-container">
+                    <!-- Lantai Sekam -->
+                    <div class="absolute bottom-0 w-full h-1/3 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCI+PHBhdGggZD0iTTAgMGg0MHY0MEgweiIgZmlsbD0iI2Y1ZTMjNyIvPjxwYXRoIGQ9Ik0wIDIwaDQwTTIwIDB2NDAiIHN0cm9rZT0iI2UyY2JkOCIgc3Ryb2tlLXdpZHRoPSIwLjUiLz48Y2lyY2xlIGN4PSIyMCIgY3k9IjIwIiByPSIxIiBmaWxsPSIjYmI5ZjczIi8+PC9zdmc+')] opacity-60"></div>
+                    
+                    <!-- Exhaust Fans (Visual) -->
+                    <div class="absolute top-4 right-4 flex flex-col gap-2">
+                        <div class="w-12 h-12 bg-gray-800 rounded-full border-4 border-gray-300 flex items-center justify-center relative overflow-hidden shadow-inner">
+                            <div class="absolute inset-0 bg-gray-900 opacity-50"></div>
+                            <i id="fan-icon-1" class="fa-solid fa-fan text-gray-300 text-2xl relative z-10 fan-spin-off"></i>
+                        </div>
+                        <div class="w-12 h-12 bg-gray-800 rounded-full border-4 border-gray-300 flex items-center justify-center relative overflow-hidden shadow-inner">
+                            <div class="absolute inset-0 bg-gray-900 opacity-50"></div>
+                            <i id="fan-icon-2" class="fa-solid fa-fan text-gray-300 text-2xl relative z-10 fan-spin-off"></i>
+                        </div>
+                    </div>
+
+                    <!-- Cooling Pad (Visual) -->
+                    <div id="visual-cooling-pad" class="absolute top-0 left-0 w-8 h-full bg-blue-100 border-r-4 border-gray-300 transition-all duration-300 hidden flex-col justify-between py-4 opacity-70">
+                        <div class="w-full h-1 bg-blue-300"></div><div class="w-full h-1 bg-blue-300"></div><div class="w-full h-1 bg-blue-300"></div><div class="w-full h-1 bg-blue-300"></div><div class="w-full h-1 bg-blue-300"></div>
+                    </div>
+
+                    <!-- Tempat Minum (Nipple Drinker) -->
+                    <div class="absolute top-0 left-1/2 transform -translate-x-1/2 w-full max-w-sm h-32 flex justify-around">
+                        <div class="w-1 h-full bg-gray-400 relative">
+                            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-4 h-4 bg-yellow-400 rounded-b-full"></div>
+                            <div id="water-drop-1" class="absolute -bottom-4 left-1/2 transform -translate-x-1/2 text-blue-400 text-xs hidden"><i class="fa-solid fa-droplet"></i></div>
+                        </div>
+                        <div class="w-1 h-full bg-gray-400 relative">
+                            <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-4 h-4 bg-yellow-400 rounded-b-full"></div>
+                            <div id="water-drop-2" class="absolute -bottom-4 left-1/2 transform -translate-x-1/2 text-blue-400 text-xs hidden"><i class="fa-solid fa-droplet"></i></div>
+                        </div>
+                    </div>
+
+                    <!-- Ayam Sprites -->
+                    <div class="absolute bottom-10 left-1/4 transform -translate-x-1/2 text-6xl transition-all duration-500" id="chicken-1">🐓</div>
+                    <div class="absolute bottom-5 left-1/2 transform -translate-x-1/2 text-7xl transition-all duration-500" id="chicken-2">🐓</div>
+                    <div class="absolute bottom-16 left-3/4 transform -translate-x-1/2 text-5xl transition-all duration-500" id="chicken-3">🐓</div>
+                    
+                    <!-- Indikator Suhu Udara Animasi (Gelombang Panas) -->
+                    <div id="heat-waves" class="absolute inset-0 pointer-events-none opacity-0 transition-opacity duration-1000 bg-gradient-to-t from-transparent via-orange-500/10 to-red-500/20 mix-blend-multiply"></div>
+                </div>
+
+                <!-- Panel Observasi Klinis -->
+                <div class="p-3 border-t border-gray-100 bg-white">
+                    <h3 class="text-xs font-bold text-gray-500 uppercase mb-2">Observasi Perilaku & Klinis (<span id="obs-type">Broiler</span>)</h3>
+                    <div class="flex gap-2">
+                        <div class="flex-1 bg-gray-50 p-2 rounded border border-gray-200 text-xs">
+                            <strong class="text-gray-700 block mb-1">Pernapasan (Evaporasi):</strong>
+                            <span id="obs-breath" class="text-gray-600">Normal (Paruh tertutup)</span>
+                        </div>
+                        <div class="flex-1 bg-gray-50 p-2 rounded border border-gray-200 text-xs">
+                            <strong class="text-gray-700 block mb-1">Postur Tubuh:</strong>
+                            <span id="obs-posture" class="text-gray-600">Berdiri aktif, sayap merapat</span>
+                        </div>
+                        <div class="flex-1 bg-gray-50 p-2 rounded border border-gray-200 text-xs">
+                            <strong class="text-gray-700 block mb-1">Dampak Produksi:</strong>
+                            <span id="obs-impact" class="text-success font-semibold">Optimal</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="lg:col-span-3 flex flex-col gap-4 overflow-y-auto pr-2 pb-10">
+            
+            <!-- Kinerja Produksi -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">Parameter Produksi</h2>
+                
+                <div class="mb-4">
+                    <div class="flex justify-between text-sm mb-1">
+                        <span class="text-gray-600">Konsumsi Pakan (FI)</span>
+                        <span id="metric-fi" class="font-bold text-gray-800">100%</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div id="bar-fi" class="bg-success h-2 rounded-full transition-all duration-500" style="width: 100%"></div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <div class="flex justify-between text-sm mb-1">
+                        <span class="text-gray-600" id="label-metric-2">Pertumbuhan (ADG)</span>
+                        <span id="metric-2" class="font-bold text-gray-800">Normal</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div id="bar-metric-2" class="bg-secondary h-2 rounded-full transition-all duration-500" style="width: 100%"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-sm mb-1">
+                        <span class="text-gray-600 text-red-500 font-semibold">Risiko Mortalitas</span>
+                        <span id="metric-mortality" class="font-bold text-red-500">< 0.1% / hari</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2">
+                        <div id="bar-mortality" class="bg-danger h-2 rounded-full transition-all duration-500" style="width: 2%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Tren -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex-1 min-h-[250px] flex flex-col">
+                <h2 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-2">Grafik Tren THI</h2>
+                <div class="flex-1 relative w-full h-full">
+                    <canvas id="thiChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Log Analisis Sistem -->
+            <div class="bg-dark p-4 rounded-xl shadow-sm text-gray-300 font-mono text-xs overflow-y-auto h-32 flex flex-col-reverse" id="system-log">
+                <!-- Log entries will be added here -->
+                <div class="text-green-400">> Sistem Lab Maya diinisialisasi...</div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // State Global Aplikasi
+        const state = {
+            birdType: 'broiler', // 'broiler' atau 'layer'
+            extTempC: 30,
+            extRH: 75,
+            fanLevel: 0, // 0, 1, 2, 3
+            coolingPad: false,
+            electrolytes: false,
+            
+            // Kalkulasi Internal
+            effTemp: 30,
+            effRH: 75,
+            thi: 0,
+            statusLevel: 0, // 0: Normal, 1: Waspada, 2: Bahaya, 3: Kritis
+            
+            // Simulasi Waktu
+            isRunning: false,
+            timeTick: 0, // dalam menit simulasi
+            timerInterval: null
+        };
+
+        // Inisialisasi Chart.js
+        let chartInstance = null;
+        const chartData = {
+            labels: [],
+            datasets: [{
+                label: 'THI Kandang',
+                data: [],
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4
+            }]
+        };
+
+        function initChart() {
+            const ctx = document.getElementById('thiChart').getContext('2d');
+            
+            // Chart setup
+            Chart.defaults.font.family = 'Inter';
+            Chart.defaults.color = '#94a3b8';
+            
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { enabled: true }
+                    },
+                    scales: {
+                        y: {
+                            min: 130,
+                            max: 180,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 10 } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { display: false } // Sembunyikan label X agar rapi
+                        }
+                    },
+                    animation: { duration: 0 } // Matikan animasi untuk update real-time
+                }
+            });
+        }
+
+        // Fungsi Update UI Tipe Ayam
+        function setBirdType(type) {
+            state.birdType = type;
+            
+            const btnB = document.getElementById('btn-broiler');
+            const btnL = document.getElementById('btn-layer');
+            
+            if (type === 'broiler') {
+                btnB.className = "flex-1 py-2 text-sm font-semibold bg-secondary text-white transition";
+                btnL.className = "flex-1 py-2 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition";
+                document.getElementById('obs-type').textContent = 'Broiler';
+                document.getElementById('label-metric-2').textContent = 'Pertumbuhan (ADG)';
+            } else {
+                btnL.className = "flex-1 py-2 text-sm font-semibold bg-secondary text-white transition";
+                btnB.className = "flex-1 py-2 text-sm font-semibold bg-gray-100 text-gray-600 hover:bg-gray-200 transition";
+                document.getElementById('obs-type').textContent = 'Layer / Petelur';
+                document.getElementById('label-metric-2').textContent = 'Produksi Telur (HDA)';
+            }
+            
+            // Ganti sprite ayam
+            const icon = type === 'broiler' ? '🐓' : '🐔';
+            document.getElementById('chicken-1').textContent = icon;
+            document.getElementById('chicken-2').textContent = icon;
+            document.getElementById('chicken-3').textContent = icon;
+
+            updateEnvironment(); // Hitung ulang dampak berdasarkan tipe ayam
+            addLog(`Subjek diganti menjadi: ${type.toUpperCase()}`);
+        }
+
+        function calculateTHI(tempC, rh) {
+            // Konversi Celsius ke Fahrenheit
+            const tempF = (tempC * 9/5) + 32;
+            
+            // Aturan 160 Sederhana untuk Unggas: THI = T(F) + RH(%)
+            // Namun untuk presisi akademis, kita gunakan modifikasi rumus Livestock Weather Safety Index
+            // THI = Temp(db,F) - [0.55 - (0.55 x RH/100)] x [Temp(db,F) - 58]
+            // Untuk penyederhanaan namun akurat di konteks ayam, kita pakai T(F) + RH + (koreksi termal)
+            
+            // Rumus umum praktis di industri poultry: Heat Index = T(°F) + RH(%)
+            const baseTHI = tempF + rh;
+            
+            return Math.round(baseTHI);
+        }
+
+        // Fungsi Utama untuk mengupdate semua state lingkungan berdasarkan input
+        function updateEnvironment() {
+            // 1. Ambil nilai input
+            state.extTempC = parseFloat(document.getElementById('input-temp').value);
+            state.extRH = parseFloat(document.getElementById('input-rh').value);
+            state.fanLevel = parseInt(document.getElementById('input-fan').value);
+            state.coolingPad = document.getElementById('input-pad').checked;
+            state.electrolytes = document.getElementById('input-water').checked;
+
+            // Update label slider
+            document.getElementById('val-temp-out').textContent = state.extTempC;
+            document.getElementById('val-rh-out').textContent = state.extRH;
+
+            // 2. Kalkulasi Dampak Intervensi (Fisika Sederhana)
+            let tempC = state.extTempC;
+            let rh = state.extRH;
+
+            // Efek Cooling Pad: Menurunkan suhu signifikan, tapi menaikkan RH signifikan (evaporasi air)
+            if (state.coolingPad && state.fanLevel > 0) { // Cooling pad butuh airflow untuk bekerja
+                const tempDrop = (42 - tempC) * 0.2 + (100 - rh) * 0.15; // Efisiensi pad bergantung pada betapa kering/panas udara luar
+                const rhIncrease = tempDrop * 2.5; 
+                
+                tempC = Math.max(22, tempC - tempDrop);
+                rh = Math.min(99, rh + rhIncrease);
+            }
+
+            // Efek Kecepatan Angin (Wind Chill): Menurunkan suhu *terasa* (suhu efektif), bukan suhu absolut udara
+            // Namun untuk simplifikasi UI kita tampilkan efeknya di Effective Temp
+            let windChillEffectC = 0;
+            const windSpeeds = [0, 1.0, 2.0, 3.0]; // m/s
+            const windSpeed = windSpeeds[state.fanLevel];
+            
+            if (windSpeed > 0 && tempC < 41) { // Angin mendinginkan jika suhu udara < suhu tubuh ayam (41C)
+                windChillEffectC = Math.sqrt(windSpeed) * 2.5; 
+            } else if (windSpeed > 0 && tempC >= 41) {
+                 windChillEffectC = -1; // Jika udara lebih panas dari tubuh, angin seperti hairdryer (berbahaya)
+            }
+
+            state.effTemp = tempC - windChillEffectC;
+            state.effRH = rh; // Angin tidak mengubah RH absolut secara signifikan dalam model ini
+
+            // 3. Kalkulasi THI Final
+            state.thi = calculateTHI(state.effTemp, state.effRH);
+            
+            // Efek Elektrolit: Memberi 'buffer' kenyamanan, menurunkan persepsi THI sebesar ~3 poin
+            let finalTHI = state.thi;
+            if (state.electrolytes) {
+                finalTHI -= 3;
+            }
+
+            // 4. Update UI Visual dan Status
+            updateDashboard(finalTHI);
+        }
+
+        function updateDashboard(thiValue) {
+            // Update Text Values
+            document.getElementById('display-eff-temp').textContent = state.effTemp.toFixed(1);
+            document.getElementById('display-eff-rh').textContent = Math.round(state.effRH);
+            
+            // Hitung persentase untuk indikator progress (130 - 180)
+            const thiPct = Math.max(0, Math.min(100, ((thiValue - 130) / 50) * 100));
+            document.getElementById('bg-thi-indicator').style.width = `${thiPct}%`;
+
+            // Tentukan Zona Status
+            const cardThi = document.getElementById('card-thi');
+            const displayThi = document.getElementById('display-thi');
+            const statusText = document.getElementById('display-status-text');
+            const bgIndicator = document.getElementById('bg-thi-indicator');
+            const heatWaves = document.getElementById('heat-waves');
+            
+            // Reset classes
+            cardThi.className = "bg-white p-5 rounded-xl shadow-sm border-l-4 flex flex-col justify-center items-center relative overflow-hidden transition-all duration-300";
+            
+            // Logika Zona Berdasarkan Nilai THI
+            if (thiValue < 150) {
+                state.statusLevel = 0; // NYAMAN
+                displayThi.textContent = thiValue;
+                displayThi.className = "text-5xl font-black text-success my-1 z-10 transition-colors";
+                statusText.textContent = "ZONA NYAMAN";
+                statusText.className = "text-sm font-bold text-success z-10";
+                cardThi.classList.add('border-success', 'status-glow-normal');
+                bgIndicator.className = "absolute bottom-0 left-0 h-1 bg-success transition-all duration-500";
+                heatWaves.style.opacity = "0";
+                
+                updateObservations("Normal", "Berdiri aktif, sayap merapat", "Optimal", 100, "Normal", 0.05);
+
+            } else if (thiValue >= 150 && thiValue < 161) {
+                state.statusLevel = 1; // WASPADA
+                displayThi.textContent = thiValue;
+                displayThi.className = "text-5xl font-black text-warning my-1 z-10 transition-colors";
+                statusText.textContent = "WASPADA (ALERT)";
+                statusText.className = "text-sm font-bold text-warning z-10";
+                cardThi.classList.add('border-warning', 'status-glow-alert');
+                bgIndicator.className = "absolute bottom-0 left-0 h-1 bg-warning transition-all duration-500";
+                heatWaves.style.opacity = "0.3";
+
+                updateObservations("Panting Ringan", "Cenderung duduk", "Menurun Ringan", 90, "Turun 5%", 0.1);
+
+            } else if (thiValue >= 161 && thiValue < 168) {
+                state.statusLevel = 2; // BAHAYA
+                displayThi.textContent = thiValue;
+                displayThi.className = "text-5xl font-black text-orange-500 my-1 z-10 transition-colors";
+                statusText.textContent = "BAHAYA (HEAT STRESS)";
+                statusText.className = "text-sm font-bold text-orange-500 z-10";
+                cardThi.classList.add('border-orange-500', 'shadow-lg');
+                bgIndicator.className = "absolute bottom-0 left-0 h-1 bg-orange-500 transition-all duration-500";
+                heatWaves.style.opacity = "0.7";
+
+                const diagBroiler = "FCR Bengkak, ADG Turun Drastis";
+                const diagLayer = "Kerabang Tipis, Produksi -15%";
+                updateObservations("Panting Berat (Megap-megap)", "Sayap terkepai/direntangkan", state.birdType === 'broiler' ? diagBroiler : diagLayer, 65, "Turun 30%", 1.5);
+
+            } else {
+                state.statusLevel = 3; // KRITIS
+                displayThi.textContent = thiValue;
+                displayThi.className = "text-5xl font-black text-danger my-1 z-10 transition-colors animate-pulse";
+                statusText.textContent = "KRITIS / DARURAT";
+                statusText.className = "text-sm font-bold text-danger z-10";
+                cardThi.classList.add('border-danger', 'status-glow-danger');
+                bgIndicator.className = "absolute bottom-0 left-0 h-1 bg-danger transition-all duration-500";
+                heatWaves.style.opacity = "1";
+
+                updateObservations("Alkalosis Respiratori (Gagal)", "Prostrasi (Rebah / Kejang)", "Kematian Massal Mendadak", 20, "Terhenti", 5.0);
+            }
+
+            updateAnimations();
+        }
+
+        // Helper untuk update panel klinis
+        function updateObservations(breath, posture, impact, fiPct, m2Text, mortPct) {
+            document.getElementById('obs-breath').textContent = breath;
+            document.getElementById('obs-posture').textContent = posture;
+            
+            const elImpact = document.getElementById('obs-impact');
+            elImpact.textContent = impact;
+            if(state.statusLevel === 0) elImpact.className = "text-success font-semibold";
+            else if(state.statusLevel === 1) elImpact.className = "text-warning font-semibold";
+            else if(state.statusLevel === 2) elImpact.className = "text-orange-600 font-bold";
+            else elImpact.className = "text-danger font-bold uppercase";
+
+            // Update Progress Bars
+            document.getElementById('metric-fi').textContent = `${fiPct}%`;
+            const barFi = document.getElementById('bar-fi');
+            barFi.style.width = `${fiPct}%`;
+            barFi.className = `h-2 rounded-full transition-all duration-500 ${fiPct > 80 ? 'bg-success' : fiPct > 50 ? 'bg-warning' : 'bg-danger'}`;
+
+            document.getElementById('metric-2').textContent = m2Text;
+            const barM2 = document.getElementById('bar-metric-2');
+            barM2.style.width = `${fiPct}%`; // Korelasi linier dengan konsumsi pakan untuk simplifikasi
+            barM2.className = `h-2 rounded-full transition-all duration-500 ${fiPct > 80 ? 'bg-secondary' : fiPct > 50 ? 'bg-warning' : 'bg-danger'}`;
+
+            document.getElementById('metric-mortality').textContent = state.statusLevel < 2 ? "< 0.1% / hari" : `${mortPct}% / hari`;
+            document.getElementById('bar-mortality').style.width = `${Math.min(100, mortPct * 10)}%`; // Skala visual
+        }
+
+        function updateAnimations() {
+            // Animasi Kipas
+            const fan1 = document.getElementById('fan-icon-1');
+            const fan2 = document.getElementById('fan-icon-2');
+            const fanClasses = ['fan-spin-off', 'fan-spin-low', 'fan-spin-medium', 'fan-spin-high'];
+            
+            fan1.className = `fa-solid fa-fan text-gray-300 text-2xl relative z-10 ${fanClasses[state.fanLevel]}`;
+            fan2.className = `fa-solid fa-fan text-gray-300 text-2xl relative z-10 ${fanClasses[state.fanLevel]}`;
+
+            // Animasi Cooling Pad
+            const pad = document.getElementById('visual-cooling-pad');
+            if (state.coolingPad) {
+                pad.classList.remove('hidden');
+                pad.classList.add('flex', 'cooling-pad-active');
+            } else {
+                pad.classList.add('hidden');
+                pad.classList.remove('flex', 'cooling-pad-active');
+            }
+
+            // Animasi Air (Elektrolit)
+            const drop1 = document.getElementById('water-drop-1');
+            const drop2 = document.getElementById('water-drop-2');
+            if (state.electrolytes) {
+                drop1.classList.remove('hidden');
+                drop1.classList.add('animate-bounce', 'text-blue-500');
+                drop2.classList.remove('hidden');
+                drop2.classList.add('animate-bounce', 'text-blue-500');
+                // Beri warna kehijauan pada air sebagai visual vitamin/elektrolit
+                document.querySelectorAll('.rounded-b-full').forEach(el => el.classList.replace('bg-yellow-400', 'bg-green-400'));
+            } else {
+                drop1.classList.add('hidden');
+                drop2.classList.add('hidden');
+                document.querySelectorAll('.rounded-b-full').forEach(el => el.classList.replace('bg-green-400', 'bg-yellow-400'));
+            }
+
+            // Animasi Ayam (Panting & Prostration)
+            const chickens = [
+                document.getElementById('chicken-1'),
+                document.getElementById('chicken-2'),
+                document.getElementById('chicken-3')
+            ];
+
+            chickens.forEach((c, index) => {
+                c.className = "absolute transform -translate-x-1/2 transition-all duration-500";
+                // Posisi dasar
+                if(index === 0) c.classList.add('bottom-10', 'left-1/4', 'text-6xl');
+                if(index === 1) c.classList.add('bottom-5', 'left-1/2', 'text-7xl');
+                if(index === 2) c.classList.add('bottom-16', 'left-3/4', 'text-5xl');
+
+                if (state.statusLevel === 1) {
+                    // Waspada: Beberapa ayam panting
+                    if (index === 1) c.classList.add('chicken-panting');
+                } else if (state.statusLevel === 2) {
+                    // Bahaya: Semua panting, mendekat ke lantai (sekam)
+                    c.classList.add('chicken-panting');
+                    // Ayam terlihat turun sedikit (mencari area dingin)
+                    if(index === 1) c.classList.replace('bottom-5', 'bottom-2');
+                } else if (state.statusLevel === 3) {
+                    // Kritis: Rebah (Prostration)
+                    c.classList.add('chicken-prostrate');
+                }
+            });
+        }
+
+        function addLog(msg) {
+            const logBox = document.getElementById('system-log');
+            const timeStr = document.getElementById('sim-time').textContent.split('-')[1].trim();
+            const logEntry = document.createElement('div');
+            logEntry.innerHTML = `<span class="text-blue-400">[${timeStr}]</span> ${msg}`;
+            
+            // Insert at the beginning so it shows at the top/bottom depending on flex-direction
+            logBox.insertBefore(logEntry, logBox.firstChild);
+            
+            // Hapus log lama agar tidak memori leak
+            if (logBox.children.length > 20) {
+                logBox.removeChild(logBox.lastChild);
+            }
+        }
+
+        function toggleSimulation() {
+            const btn = document.getElementById('btn-toggle-sim');
+            const icon = document.getElementById('icon-play-pause');
+            const text = document.getElementById('text-play-pause');
+            
+            if (state.isRunning) {
+                // Pause
+                clearInterval(state.timerInterval);
+                state.isRunning = false;
+                btn.className = "w-full bg-primary hover:bg-blue-900 text-white font-bold py-3 px-4 rounded-lg shadow transition flex justify-center items-center gap-2";
+                icon.className = "fa-solid fa-play";
+                text.textContent = "Lanjutkan Simulasi Laju Waktu";
+                addLog("Simulasi dihentikan sementara.");
+            } else {
+                // Play
+                state.isRunning = true;
+                btn.className = "w-full bg-warning hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-lg shadow transition flex justify-center items-center gap-2";
+                icon.className = "fa-solid fa-pause";
+                text.textContent = "Jeda Simulasi";
+                addLog("Simulasi berjalan. Mencatat data historis...");
+                
+                // Tick setiap 1 detik nyata = 30 menit di simulasi
+                state.timerInterval = setInterval(simulationTick, 1000);
+            }
+        }
+
+        function simulationTick() {
+            state.timeTick += 30; // Tambah 30 menit
+            
+            // Hitung Jam
+            const totalMinutes = 8 * 60 + state.timeTick; // Mulai jam 08:00
+            const hours = Math.floor(totalMinutes / 60) % 24;
+            const minutes = totalMinutes % 60;
+            const days = Math.floor(totalMinutes / (24 * 60)) + 1;
+            
+            const timeStr = `Hari ${days} - ${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+            document.getElementById('sim-time').textContent = timeStr;
+
+            // Simulasi Dinamika Suhu Alami (Suhu naik siang, turun malam)
+            // Kurva sinus sederhana
+            if(document.getElementById('input-temp').value === state.extTempC.toString()) {
+                // Hanya ubah jika user tidak sedang menggeser manual terus menerus
+                const hourOfDay = hours + (minutes/60);
+                // Puncak suhu jam 14:00 (pi/2)
+                const tempFluctuation = Math.sin((hourOfDay - 8) * (Math.PI / 12)) * 6; 
+                // Suhu dasar (rata-rata) di-set ke 30
+                const autoTemp = Math.max(20, Math.min(42, 28 + tempFluctuation));
+                
+                document.getElementById('input-temp').value = autoTemp.toFixed(1);
+                
+                // Kelembapan berbanding terbalik dengan suhu (Biasanya)
+                const autoRH = Math.max(40, Math.min(95, 95 - (autoTemp - 20) * 2));
+                document.getElementById('input-rh').value = Math.round(autoRH);
+                
+                updateEnvironment();
+            }
+
+            // Catat ke Grafik
+            updateChart(timeStr.split('-')[1].trim(), state.thi);
+
+            // Log Alert jika Bahaya
+            if (state.statusLevel >= 2 && state.timeTick % 60 === 0) { // Log tiap jam simulasi jika bahaya
+                addLog(`<span class="text-red-400">Peringatan! Ayam mengalami Heat Stress berkepanjangan. Lakukan intervensi!</span>`);
+            }
+        }
+
+        function updateChart(timeLabel, thiValue) {
+            if (!chartInstance) return;
+
+            chartData.labels.push(timeLabel);
+            chartData.datasets[0].data.push(thiValue);
+
+            // Ganti warna garis berdasarkan zona kritis
+            let borderColor = '#3b82f6'; // default
+            if(thiValue > 168) borderColor = '#ef4444';
+            else if (thiValue > 161) borderColor = '#f97316';
+            else if (thiValue >= 150) borderColor = '#eab308';
+            else borderColor = '#10b981';
+            
+            chartData.datasets[0].borderColor = borderColor;
+
+            // Pertahankan hanya 24 titik terakhir
+            if (chartData.labels.length > 24) {
+                chartData.labels.shift();
+                chartData.datasets[0].data.shift();
+            }
+
+            chartInstance.update();
+        }
+
+        function resetSimulation() {
+            if (state.isRunning) toggleSimulation();
+            
+            state.timeTick = 0;
+            document.getElementById('sim-time').textContent = "Hari 1 - 08:00";
+            
+            // Reset Input UI
+            document.getElementById('input-temp').value = 30;
+            document.getElementById('input-rh').value = 75;
+            document.getElementById('input-fan').value = 0;
+            document.getElementById('input-pad').checked = false;
+            document.getElementById('input-water').checked = false;
+            
+            setBirdType('broiler'); // memanggil updateEnvironment di dalamnya
+
+            // Reset Chart
+            chartData.labels = [];
+            chartData.datasets[0].data = [];
+            if(chartInstance) chartInstance.update();
+
+            document.getElementById('system-log').innerHTML = '<div class="text-green-400">> Sistem Lab Maya di-reset. Menunggu instruksi...</div>';
+        }
+
+        window.onload = function() {
+            initChart();
+            updateEnvironment(); // Trigger kalkulasi awal
+        };
+    </script>
+</body>
+</html>
